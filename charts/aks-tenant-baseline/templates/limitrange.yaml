@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: {{ .Release.Namespace }}-default-limits
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/managed-by: helm
+    tenant.platform/name: {{ .Values.tenant.name | quote }}
+spec:
+  limits:
+    - type: Container
+      # Injected when container spec omits limits entirely
+      default:
+        cpu:    {{ .Values.compute.defaultLimits.default.cpu | quote }}
+        memory: {{ .Values.compute.defaultLimits.default.memory | quote }}
+      # Injected when container spec omits requests entirely
+      defaultRequest:
+        cpu:    {{ .Values.compute.defaultLimits.defaultRequest.cpu | quote }}
+        memory: {{ .Values.compute.defaultLimits.defaultRequest.memory | quote }}
+      # Admission is rejected if a container exceeds these
+      max:
+        cpu:    {{ .Values.compute.defaultLimits.max.cpu | quote }}
+        memory: {{ .Values.compute.defaultLimits.max.memory | quote }}

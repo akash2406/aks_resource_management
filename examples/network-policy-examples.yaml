@@ -1,0 +1,189 @@
+# Network Policy Deep Dive Examples
+# Understanding how strictIsolation: true impacts traffic
+
+# ============================================================================
+# SCENARIO 1: Strict Isolation with Allowed Ingress Namespaces
+# ============================================================================
+# File: examples/network-policy-example-1.yaml
+
+# Configuration:
+tenant:
+  name: strict-api
+  costCenter: "API-001"
+
+network:
+  strictIsolation: true
+  allowedIngressNamespaces:
+    - ingress-nginx
+    - monitoring
+
+# Generated Network Policies:
+#
+# 1. default-deny-all (blocks everything)
+#    - Ingress: DENY all pods
+#    - Egress: DENY all pods
+#
+# 2. allow-dns-egress (allow CoreDNS)
+#    - Egress: ALLOW to kube-system:53 (UDP/TCP)
+#
+# 3. allow-same-namespace-ingress (intra-namespace)
+#    - Ingress: ALLOW from any pod in this namespace
+#
+# 4. allow-ingress-from-ingress-nginx
+#    - Ingress: ALLOW from pods in ingress-nginx namespace
+#
+# 5. allow-ingress-from-monitoring
+#    - Ingress: ALLOW from pods in monitoring namespace
+#
+# TRAFFIC RESULTS:
+# ✅ Pod A → Pod B (same namespace): ALLOWED
+# ✅ ingress-nginx → Pod (any port): ALLOWED
+# ✅ monitoring/prometheus → Pod:9090: ALLOWED
+# ❌ Pod → external API: BLOCKED (no egress rule except DNS)
+# ❌ untrusted-ns → Pod: BLOCKED
+
+---
+
+# ============================================================================
+# SCENARIO 2: Permissive Network (strictIsolation: false)
+# ============================================================================
+# File: examples/network-policy-example-2.yaml
+
+# Configuration:
+tenant:
+  name: permissive-dev
+  costCenter: "DEV-002"
+
+network:
+  strictIsolation: false
+  allowedIngressNamespaces: []
+
+# Generated Network Policies:
+# (NONE - network policies are not rendered)
+#
+# TRAFFIC RESULTS (Kubernetes default):
+# ✅ Pod A → Pod B (same namespace): ALLOWED
+# ✅ Pod A → Pod B (different namespace): ALLOWED
+# ✅ Pod → external API: ALLOWED
+# ✅ Any namespace → Pod: ALLOWED
+
+---
+
+# ============================================================================
+# SCENARIO 3: Cross-Namespace Service Communication
+# ============================================================================
+#
+# Problem: Application in 'app' namespace needs to call database in 'db' namespace
+#
+# Solution: Add 'db' namespace to allowedIngressNamespaces in the db tenant's config
+
+# Database tenant config:
+tenant:
+  name: database-prod
+  costCenter: "DB-001"
+
+network:
+  strictIsolation: true
+  allowedIngressNamespaces:
+    - ingress-nginx  # for admin UI
+    - app-prod       # application pods can connect to database
+
+# This generates:
+# - allow-ingress-from-app-prod policy
+#   → Ingress: ALLOW from any pod in app-prod namespace
+
+# RESULT:
+# ✅ pod/app-server in app-prod → service/postgres in database-prod:5432 ALLOWED
+# ❌ pod/app-server in app-prod → service/postgres in database-prod:9999 NOT ALLOWED (no egress rule on app side)
+
+---
+
+# ============================================================================
+# SCENARIO 4: Microservices with Internal Communication
+# ============================================================================
+#
+# Architecture:
+# - api-gateway pod (external ingress)
+# - backend-1 pod (called by api-gateway)
+# - backend-2 pod (called by api-gateway)
+# - cache pod (called by backend-1 and backend-2)
+#
+# All in the same namespace
+
+# Configuration:
+tenant:
+  name: microservices-app
+  costCenter: "APP-001"
+
+network:
+  strictIsolation: true
+  allowedIngressNamespaces:
+    - ingress-nginx  # only external ingress allowed
+
+# Generated policies include:
+# - allow-same-namespace-ingress
+#   → Ingress: ALLOW from any pod in microservices-app namespace
+#
+# RESULT:
+# ✅ ingress-nginx/ingress → api-gateway:8080 ALLOWED
+# ✅ api-gateway → backend-1:8081 ALLOWED (same namespace)
+# ✅ api-gateway → backend-2:8081 ALLOWED (same namespace)
+# ✅ backend-1 → cache:6379 ALLOWED (same namespace)
+# ✅ backend-2 → cache:6379 ALLOWED (same namespace)
+# ❌ backend-1 → external-service.com BLOCKED (no external egress rule)
+
+---
+
+# ============================================================================
+# SCENARIO 5: Advanced - Multiple Trusted Namespaces
+# ============================================================================
+#
+# Use Case: Complex organization with shared services
+
+# Data Processing Tenant (strict isolation):
+tenant:
+  name: data-processing
+  costCenter: "DATA-001"
+
+network:
+  strictIsolation: true
+  allowedIngressNamespaces:
+    - ingress-nginx     # external API endpoint
+    - api-gateway       # internal API calls
+    - data-orchestrator # job scheduler
+    - monitoring        # Prometheus & Grafana
+    - logging           # ELK Stack
+
+# Policies generated:
+# - Default-deny-all
+# - Allow DNS (kube-system)
+# - Allow same-namespace pods
+# - Allow from ingress-nginx (line 119)
+# - Allow from api-gateway
+# - Allow from data-orchestrator
+# - Allow from monitoring
+# - Allow from logging
+#
+# RESULT: Only these 5 namespaces can initiate traffic to data-processing
+
+---
+
+# ============================================================================
+# TROUBLESHOOTING NETWORK POLICIES
+# ============================================================================
+#
+# Check applied policies:
+# kubectl get networkpolicies -n my-namespace
+# kubectl describe networkpolicy allow-ingress-from-ingress-nginx -n my-namespace
+#
+# Test connectivity (from pod):
+# kubectl exec -it my-pod -n my-namespace -- bash
+# nc -zv other-pod.other-namespace 8080
+#
+# Check CNI plugin (must be Cilium for networkpolicy enforcement):
+# kubectl get pods -n kube-system -l k8s-app=cilium
+#
+# Enable cilium policy tracing:
+# kubectl patch ns my-namespace -p '{"metadata":{"labels":{"cilium.io/policy":"audit"}}}'
+# Check audit logs in cilium pod
+#

@@ -1,0 +1,39 @@
+{{- if .Values.security.entraAdminGroupId }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Namespace }}-admin-binding
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/managed-by: helm
+    tenant.platform/name: {{ .Values.tenant.name | quote }}
+    tenant.platform/role: admin
+subjects:
+  - kind: Group
+    name: {{ .Values.security.entraAdminGroupId | quote }}
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: admin
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}
+{{- if .Values.security.entraReadGroupId }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Namespace }}-view-binding
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/managed-by: helm
+    tenant.platform/name: {{ .Values.tenant.name | quote }}
+    tenant.platform/role: view
+subjects:
+  - kind: Group
+    name: {{ .Values.security.entraReadGroupId | quote }}
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: view
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}

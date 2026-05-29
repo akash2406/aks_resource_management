@@ -1,0 +1,68 @@
+# Single Tenant - Network Isolation Example
+# Use Case: Production finance API with strict isolation
+# Isolation: High (quotas + strict network policies + RBAC)
+
+tenant:
+  name: finance-api-prod
+  costCenter: "FIN-001"
+  labels:
+    environment: prod
+    team: finance
+    compliance: pci-dss
+    data-classification: confidential
+
+isolation:
+  level: network-isolation
+
+compute:
+  quota:
+    requests:
+      cpu: "8"
+      memory: "16Gi"
+    limits:
+      cpu: "16"
+      memory: "32Gi"
+  defaultLimits:
+    default:
+      cpu: "1"
+      memory: "1Gi"
+    defaultRequest:
+      cpu: "250m"
+      memory: "256Mi"
+    max:
+      cpu: "4"
+      memory: "8Gi"
+
+security:
+  # Replace with real Entra ID Object IDs
+  entraAdminGroupId: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+  entraReadGroupId: "b2c3d4e5-f6a7-8901-bcde-f12345678901"
+
+serviceAccount:
+  enabled: true
+  name: finance-api-service-account
+  automountServiceAccountToken: false
+  annotations:
+    azure.workload.identity/client-id: "00000000-0000-0000-0000-000000000000"
+
+namespace:
+  labels:
+    tier: prod
+    compliance: pci-dss
+    managed-by: helm
+  annotations:
+    description: "Finance API production workloads - PCI-DSS compliance"
+    owner: "finance-platform-team"
+
+network:
+  strictIsolation: true
+  allowedIngressNamespaces:
+    - ingress-nginx    # External ingress
+    - monitoring       # Prometheus metrics scraping
+    - logging          # Log collection
+
+rbac:
+  enableAdminBinding: true
+  enableReadBinding: true
+  adminRole: admin
+  readRole: view

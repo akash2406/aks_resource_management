@@ -1,0 +1,131 @@
+suite: LimitRange template
+templates:
+  - limitrange.yaml
+
+tests:
+  # ------------------------------------------------------------------
+  # Document structure
+  # ------------------------------------------------------------------
+  - it: renders exactly one LimitRange
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: LimitRange
+      - isAPIVersion:
+          of: v1
+
+  - it: LimitRange name includes Release.Namespace
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+    release:
+      namespace: test-tenant
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-tenant-default-limits
+
+  - it: LimitRange namespace matches Release.Namespace
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+    release:
+      namespace: test-tenant
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: test-tenant
+
+  - it: spec has exactly one Container limit entry
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+    asserts:
+      - equal:
+          path: spec.limits[0].type
+          value: Container
+
+  # ------------------------------------------------------------------
+  # Default limits (injected when container omits limits)
+  # ------------------------------------------------------------------
+  - it: default cpu limit matches values
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      compute.defaultLimits.default.cpu: "750m"
+    asserts:
+      - equal:
+          path: spec.limits[0].default.cpu
+          value: "750m"
+
+  - it: default memory limit matches values
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      compute.defaultLimits.default.memory: "768Mi"
+    asserts:
+      - equal:
+          path: spec.limits[0].default.memory
+          value: "768Mi"
+
+  # ------------------------------------------------------------------
+  # Default request values (injected when container omits requests)
+  # ------------------------------------------------------------------
+  - it: defaultRequest cpu matches values
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      compute.defaultLimits.defaultRequest.cpu: "200m"
+    asserts:
+      - equal:
+          path: spec.limits[0].defaultRequest.cpu
+          value: "200m"
+
+  - it: defaultRequest memory matches values
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      compute.defaultLimits.defaultRequest.memory: "192Mi"
+    asserts:
+      - equal:
+          path: spec.limits[0].defaultRequest.memory
+          value: "192Mi"
+
+  # ------------------------------------------------------------------
+  # Max limits (admission rejection ceiling)
+  # ------------------------------------------------------------------
+  - it: max cpu matches values
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      compute.defaultLimits.max.cpu: "3"
+    asserts:
+      - equal:
+          path: spec.limits[0].max.cpu
+          value: "3"
+
+  - it: max memory matches values
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      compute.defaultLimits.max.memory: "6Gi"
+    asserts:
+      - equal:
+          path: spec.limits[0].max.memory
+          value: "6Gi"
+
+  # ------------------------------------------------------------------
+  # Tenant label
+  # ------------------------------------------------------------------
+  - it: tenant label is set on the LimitRange
+    set:
+      tenant.name: finance-api-prod
+      tenant.costCenter: "FIN-001"
+    asserts:
+      - equal:
+          path: metadata.labels["tenant.platform/name"]
+          value: finance-api-prod

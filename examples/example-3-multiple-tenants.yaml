@@ -1,0 +1,153 @@
+# Multiple Tenants Example - Isolated Namespaces
+# Use Case: Multiple teams, each in their own namespace
+# Scenario: Team Alpha and Team Beta
+
+# ============================================================================
+# TENANT 1: Team Alpha - API Service (Network Isolation)
+# File: environments/prod/team-alpha/api-tenant-values.yaml
+# ============================================================================
+
+tenant:
+  name: team-alpha-api
+  costCenter: "ALPHA-001"
+  labels:
+    team: alpha
+    service: api
+    environment: prod
+
+isolation:
+  level: network-isolation
+
+compute:
+  quota:
+    requests:
+      cpu: "4"
+      memory: "8Gi"
+    limits:
+      cpu: "8"
+      memory: "16Gi"
+  defaultLimits:
+    default:
+      cpu: "500m"
+      memory: "512Mi"
+    defaultRequest:
+      cpu: "100m"
+      memory: "128Mi"
+    max:
+      cpu: "2"
+      memory: "4Gi"
+
+security:
+  entraAdminGroupId: "11111111-2222-3333-4444-555555555555"
+  entraReadGroupId: "22222222-3333-4444-5555-666666666666"
+
+serviceAccount:
+  enabled: true
+  name: alpha-api-sa
+  automountServiceAccountToken: false
+
+namespace:
+  labels:
+    team: alpha
+    service: api
+    tier: prod
+  annotations:
+    owner: "alpha-team"
+    slack-channel: "#alpha-alerts"
+
+network:
+  strictIsolation: true
+  allowedIngressNamespaces:
+    - ingress-nginx
+    - monitoring
+
+rbac:
+  enableAdminBinding: true
+  enableReadBinding: true
+
+---
+# ============================================================================
+# TENANT 2: Team Beta - Worker Service (Soft Multitenancy)
+# File: environments/prod/team-beta/worker-tenant-values.yaml
+# ============================================================================
+
+tenant:
+  name: team-beta-worker
+  costCenter: "BETA-001"
+  labels:
+    team: beta
+    service: worker
+    environment: prod
+
+isolation:
+  level: soft-multitenancy
+
+compute:
+  quota:
+    requests:
+      cpu: "2"
+      memory: "4Gi"
+    limits:
+      cpu: "4"
+      memory: "8Gi"
+  defaultLimits:
+    default:
+      cpu: "250m"
+      memory: "256Mi"
+    defaultRequest:
+      cpu: "50m"
+      memory: "64Mi"
+    max:
+      cpu: "1"
+      memory: "2Gi"
+
+security:
+  entraAdminGroupId: ""
+  entraReadGroupId: ""
+
+serviceAccount:
+  enabled: false
+  name: ""
+  automountServiceAccountToken: false
+
+namespace:
+  labels:
+    team: beta
+    service: worker
+    tier: prod
+  annotations:
+    owner: "beta-team"
+
+network:
+  strictIsolation: false
+  allowedIngressNamespaces: []
+
+rbac:
+  enableAdminBinding: false
+  enableReadBinding: false
+
+---
+# ============================================================================
+# DEPLOYMENT COMMAND
+# ============================================================================
+# Run from repository root:
+#
+# helm upgrade --install team-alpha-api \
+#   charts/aks-tenant-baseline/ \
+#   --namespace team-alpha-api \
+#   --create-namespace \
+#   --values environments/prod/team-alpha/api-tenant-values.yaml \
+#   --wait --atomic --timeout 5m0s
+#
+# helm upgrade --install team-beta-worker \
+#   charts/aks-tenant-baseline/ \
+#   --namespace team-beta-worker \
+#   --create-namespace \
+#   --values environments/prod/team-beta/worker-tenant-values.yaml \
+#   --wait --atomic --timeout 5m0s
+#
+# Verify:
+# kubectl get namespaces -l team
+# kubectl get quota -n team-alpha-api
+# kubectl get networkpolicies -n team-alpha-api
+# kubectl get rolebindings -n team-alpha-api

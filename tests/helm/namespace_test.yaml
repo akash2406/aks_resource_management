@@ -1,0 +1,111 @@
+suite: Namespace template
+templates:
+  - namespace.yaml
+
+tests:
+  # ------------------------------------------------------------------
+  # Happy-path: all required values supplied
+  # ------------------------------------------------------------------
+  - it: renders a Namespace resource
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      isolation.level: network-isolation
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Namespace
+      - isAPIVersion:
+          of: v1
+
+  - it: sets the namespace name to Release.Namespace
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+    release:
+      namespace: test-tenant
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-tenant
+
+  - it: sets tenant.platform/name label from values
+    set:
+      tenant.name: finance-api-prod
+      tenant.costCenter: "FIN-001"
+    asserts:
+      - equal:
+          path: metadata.labels["tenant.platform/name"]
+          value: finance-api-prod
+
+  - it: sets tenant.platform/cost-center label from values
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "FIN-001"
+    asserts:
+      - equal:
+          path: metadata.labels["tenant.platform/cost-center"]
+          value: FIN-001
+
+  - it: sets tenant.platform/isolation-level label from values
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      isolation.level: dedicated-nodepool
+    asserts:
+      - equal:
+          path: metadata.labels["tenant.platform/isolation-level"]
+          value: dedicated-nodepool
+
+  - it: enforces pod-security restricted profile
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+    asserts:
+      - equal:
+          path: metadata.labels["pod-security.kubernetes.io/enforce"]
+          value: restricted
+      - equal:
+          path: metadata.labels["pod-security.kubernetes.io/audit"]
+          value: restricted
+      - equal:
+          path: metadata.labels["pod-security.kubernetes.io/warn"]
+          value: restricted
+
+  - it: sets enforce-version to latest
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+    asserts:
+      - equal:
+          path: metadata.labels["pod-security.kubernetes.io/enforce-version"]
+          value: latest
+
+  - it: sets managed-by label to helm
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+    asserts:
+      - equal:
+          path: metadata.labels["app.kubernetes.io/managed-by"]
+          value: helm
+
+  # ------------------------------------------------------------------
+  # Failure cases — required fields absent
+  # ------------------------------------------------------------------
+  - it: fails when tenant.name is empty
+    set:
+      tenant.name: ""
+      tenant.costCenter: "TEST-001"
+    asserts:
+      - failedTemplate:
+          errorMessage: "values.tenant.name is required"
+
+  - it: fails when tenant.costCenter is empty
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "values.tenant.costCenter is required"

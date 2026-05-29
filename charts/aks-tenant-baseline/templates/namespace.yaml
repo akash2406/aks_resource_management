@@ -1,0 +1,26 @@
+{{- if not .Values.tenant.name }}
+  {{- fail "values.tenant.name is required" }}
+{{- end }}
+{{- if not .Values.tenant.costCenter }}
+  {{- fail "values.tenant.costCenter is required" }}
+{{- end }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/managed-by: helm
+    app.kubernetes.io/part-of: aks-tenant-platform
+    tenant.platform/name: {{ .Values.tenant.name | quote }}
+    tenant.platform/cost-center: {{ .Values.tenant.costCenter | quote }}
+    tenant.platform/isolation-level: {{ .Values.isolation.level | quote }}
+    # Pod Security Standards — enforce restricted profile
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}

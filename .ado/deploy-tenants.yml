@@ -1,0 +1,129 @@
+# ---------------------------------------------------------------------------
+# AKS Tenant Platform — Push-based deployment via Azure DevOps
+# Auth: User-Assigned Managed Identity (UAMI) on the self-hosted agent
+# ---------------------------------------------------------------------------
+trigger:
+  branches:
+    include:
+      - main
+
+schedules:
+  - cron: "0 2 * * *"
+    displayName: Nightly tenant reconciliation
+    branches:
+      include:
+        - main
+    always: true   # run even when no new commits
+
+variables:
+  - group: aks-platform-secrets          # contains: UAMI_CLIENT_ID
+  - name: AKS_CLUSTER_NAME
+    value: "aks-prod-cluster"
+  - name: AKS_RESOURCE_GROUP
+    value: "rg-aks-prod"
+  - name: HELM_CHART_PATH
+    value: "$(Build.SourcesDirectory)/charts/aks-tenant-baseline"
+  - name: ENVIRONMENTS_PATH
+    value: "$(Build.SourcesDirectory)/environments/prod"
+
+pool:
+  name: self-hosted-aks-agents           # agents in VNet peered to private AKS
+
+stages:
+  - stage: PreflightAndDeploy
+    displayName: "Preflight + Helm Deploy All Tenants"
+    jobs:
+      - job: DeployTenants
+        displayName: "Deploy tenant configurations"
+        timeoutInMinutes: 60
+        steps:
+
+          # ------------------------------------------------------------------
+          # Step 1 — Authenticate with UAMI and fetch kubeconfig
+          # ------------------------------------------------------------------
+          - task: AzureCLI@2
+            displayName: "Auth: UAMI login + AKS get-credentials"
+            inputs:
+              azureSubscription: $(AZURE_SERVICE_CONNECTION)
+              scriptType: bash
+              scriptLocation: inlineScript
+              addSpnToEnvironment: false
+              inlineScript: |
+                set -euo pipefail
+
+                echo "INFO: Logging in with User-Assigned Managed Identity..."
+                az login --identity --client-id "$(UAMI_CLIENT_ID)" --output none
+
+                echo "INFO: Fetching kubeconfig for private cluster..."
+                az aks get-credentials \
+                  --resource-group "$(AKS_RESOURCE_GROUP)" \
+                  --name "$(AKS_CLUSTER_NAME)" \
+                  --overwrite-existing
+
+                echo "INFO: Active context: $(kubectl config current-context)"
+                kubectl cluster-info --request-timeout=10s
+
+          # ------------------------------------------------------------------
+          # Step 2 — Preflight checks + Helm upgrade per tenant
+          # ------------------------------------------------------------------
+          - task: Bash@3
+            displayName: "Deploy: preflight + helm upgrade for each tenant"
+            inputs:
+              targetType: inline
+              script: |
+                set -euo pipefail
+
+                PREFLIGHT_SCRIPT="$(Build.SourcesDirectory)/scripts/preflight-checks.sh"
+                chmod +x "$PREFLIGHT_SCRIPT"
+
+                # Collect all tenant values files recursively under environments path
+                VALUES_FILES=()
+                while IFS= read -r -d '' file; do
+                  VALUES_FILES+=("$file")
+                done < <(find "$(ENVIRONMENTS_PATH)" -type f -name '*-values.yaml' -print0 | sort -z)
+
+                if [[ ${#VALUES_FILES[@]} -eq 0 ]]; then
+                  echo "WARNING: No *-values.yaml files found in $(ENVIRONMENTS_PATH). Nothing to deploy."
+                  exit 0
+                fi
+
+                FAILED_TENANTS=()
+
+                for VALUES_FILE in "${VALUES_FILES[@]}"; do
+                  TENANT_NAME=$(yq '.tenant.name' "$VALUES_FILE")
+
+                  echo ""
+                  echo "=========================================================="
+                  echo "  Tenant : $TENANT_NAME"
+                  echo "  File   : $VALUES_FILE"
+                  echo "=========================================================="
+
+                  # Preflight — validates Entra group IDs before touching the cluster
+                  if ! bash "$PREFLIGHT_SCRIPT" "$VALUES_FILE"; then
+                    echo "ERROR: Preflight failed for tenant '$TENANT_NAME'. Skipping."
+                    FAILED_TENANTS+=("$TENANT_NAME")
+                    continue
+                  fi
+
+                  # Helm idempotent apply
+                  helm upgrade --install "$TENANT_NAME" "$(HELM_CHART_PATH)" \
+                    --namespace "$TENANT_NAME" \
+                    --create-namespace \
+                    --values "$VALUES_FILE" \
+                    --wait \
+                    --atomic \
+                    --timeout 5m0s \
+                    --history-max 5
+
+                  echo "SUCCESS: '$TENANT_NAME' deployed."
+                done
+
+                # Fail the pipeline if any tenant deployment failed
+                if [[ ${#FAILED_TENANTS[@]} -gt 0 ]]; then
+                  echo ""
+                  echo "ERROR: The following tenants failed: ${FAILED_TENANTS[*]}"
+                  exit 1
+                fi
+
+                echo ""
+                echo "All tenants deployed successfully."

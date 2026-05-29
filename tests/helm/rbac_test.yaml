@@ -1,0 +1,153 @@
+suite: RBAC template
+templates:
+  - rbac.yaml
+
+tests:
+  # ------------------------------------------------------------------
+  # No group IDs → no RoleBindings rendered
+  # ------------------------------------------------------------------
+  - it: renders no documents when both group IDs are empty
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      security.entraAdminGroupId: ""
+      security.entraReadGroupId: ""
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  # ------------------------------------------------------------------
+  # Admin group only
+  # ------------------------------------------------------------------
+  - it: renders only admin RoleBinding when only entraAdminGroupId is set
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      security.entraAdminGroupId: "aaaa-bbbb-cccc-dddd"
+      security.entraReadGroupId: ""
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: admin RoleBinding targets the admin ClusterRole
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      security.entraAdminGroupId: "aaaa-bbbb-cccc-dddd"
+      security.entraReadGroupId: ""
+    asserts:
+      - equal:
+          path: roleRef.name
+          value: admin
+      - equal:
+          path: roleRef.kind
+          value: ClusterRole
+
+  - it: admin RoleBinding subject kind is Group
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      security.entraAdminGroupId: "aaaa-bbbb-cccc-dddd"
+      security.entraReadGroupId: ""
+    asserts:
+      - equal:
+          path: subjects[0].kind
+          value: Group
+
+  - it: admin RoleBinding subject name matches entraAdminGroupId
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      security.entraAdminGroupId: "aaaa-bbbb-cccc-dddd"
+      security.entraReadGroupId: ""
+    asserts:
+      - equal:
+          path: subjects[0].name
+          value: aaaa-bbbb-cccc-dddd
+
+  # ------------------------------------------------------------------
+  # Read group only
+  # ------------------------------------------------------------------
+  - it: renders only view RoleBinding when only entraReadGroupId is set
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      security.entraAdminGroupId: ""
+      security.entraReadGroupId: "1111-2222-3333-4444"
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: view RoleBinding targets the view ClusterRole
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      security.entraAdminGroupId: ""
+      security.entraReadGroupId: "1111-2222-3333-4444"
+    asserts:
+      - equal:
+          path: roleRef.name
+          value: view
+
+  - it: view RoleBinding subject name matches entraReadGroupId
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      security.entraAdminGroupId: ""
+      security.entraReadGroupId: "1111-2222-3333-4444"
+    asserts:
+      - equal:
+          path: subjects[0].name
+          value: 1111-2222-3333-4444
+
+  # ------------------------------------------------------------------
+  # Both groups provided → two RoleBindings
+  # ------------------------------------------------------------------
+  - it: renders two RoleBindings when both group IDs are set
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      security.entraAdminGroupId: "aaaa-bbbb-cccc-dddd"
+      security.entraReadGroupId: "1111-2222-3333-4444"
+    asserts:
+      - hasDocuments:
+          count: 2
+
+  - it: first document is the admin RoleBinding
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      security.entraAdminGroupId: "aaaa-bbbb-cccc-dddd"
+      security.entraReadGroupId: "1111-2222-3333-4444"
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: roleRef.name
+          value: admin
+
+  - it: second document is the view RoleBinding
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      security.entraAdminGroupId: "aaaa-bbbb-cccc-dddd"
+      security.entraReadGroupId: "1111-2222-3333-4444"
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: roleRef.name
+          value: view
+
+  # ------------------------------------------------------------------
+  # Namespace correctness
+  # ------------------------------------------------------------------
+  - it: RoleBinding namespace matches Release.Namespace
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      security.entraAdminGroupId: "aaaa-bbbb-cccc-dddd"
+    release:
+      namespace: test-tenant
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: test-tenant

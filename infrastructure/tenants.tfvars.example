@@ -1,0 +1,83 @@
+# Tenant UMI Configuration Example
+# File: infrastructure/tenants.tfvars
+#
+# This file defines which tenants need User Managed Identities
+# and their Azure RBAC role assignments.
+
+subscription_id     = "00000000-0000-0000-0000-000000000000"  # Replace with your subscription ID
+resource_group_name = "rg-aks-tenant-umis"                    # Resource group for UMIs
+location            = "eastus"
+aks_cluster_name    = "aks-prod-cluster"
+aks_resource_group  = "rg-aks-prod"
+
+tenants = {
+  # ============================================================================
+  # Tenant 1: Finance API Production
+  # ============================================================================
+  "finance-api-prod" = {
+    uami_name          = "uami-finance-api-prod"
+    namespace          = "finance-api-prod"
+    service_account    = "finance-api-sa"
+    cost_center        = "FIN-001"
+    rbac_roles         = ["Contributor"]
+    # Optional: Assign specific Azure RBAC role
+    # Format: /roleDefinitions/{roleId} or leave null for no Azure RBAC assignment
+    azure_rbac_role_id = "/roleDefinitions/b24988ac-6180-42a0-ab88-20f7382dd24c"  # Contributor
+  }
+
+  # ============================================================================
+  # Tenant 2: Data Processing Pipeline
+  # ============================================================================
+  "data-processing" = {
+    uami_name       = "uami-data-processing"
+    namespace       = "data-processing"
+    service_account = "data-processor-sa"
+    cost_center     = "DATA-001"
+    rbac_roles      = ["Storage Blob Data Contributor", "SQL Server Contributor"]
+    # No Azure RBAC assignment (only workload identity for k8s → Azure)
+    azure_rbac_role_id = null
+  }
+
+  # ============================================================================
+  # Tenant 3: Team Alpha API
+  # ============================================================================
+  "team-alpha-api" = {
+    uami_name          = "uami-team-alpha-api"
+    namespace          = "team-alpha-api"
+    service_account    = "alpha-api-sa"
+    cost_center        = "ALPHA-001"
+    rbac_roles         = ["Key Vault Secrets User", "CosmosDB Account Reader"]
+    azure_rbac_role_id = "/roleDefinitions/91894081-24ad-4505-a57a-7aad62e5abbc"  # Key Vault Secrets User
+  }
+
+  # ============================================================================
+  # Tenant 4: Team Beta Worker
+  # ============================================================================
+  "team-beta-worker" = {
+    uami_name          = "uami-team-beta-worker"
+    namespace          = "team-beta-worker"
+    service_account    = "beta-worker-sa"
+    cost_center        = "BETA-001"
+    rbac_roles         = ["Storage Queue Data Contributor"]
+    azure_rbac_role_id = null
+  }
+}
+
+# ============================================================================
+# Common Azure Role IDs Reference
+# ============================================================================
+# Owner:                                 /roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635
+# Contributor:                           /roleDefinitions/b24988ac-6180-42a0-ab88-20f7382dd24c
+# Reader:                                /roleDefinitions/acdd72a7-3385-48ef-bd42-f606fba81ae7
+# Key Vault Administrator:               /roleDefinitions/00482a5a-887f-4fb3-b363-3b7fe8e74483
+# Key Vault Secrets Officer:             /roleDefinitions/b86a8fe4-44ce-4948-aee5-eccb2c155090
+# Key Vault Secrets User:                /roleDefinitions/4633458b-17de-408a-b874-0445c86b69e6
+# Azure SQL Database Contributor:        /roleDefinitions/9b7fa17d-e63a-4f74-ba29-nnn
+# Storage Account Contributor:           /roleDefinitions/17d1049b-9a84-46fb-a603-6e2a6496edb6
+# Storage Blob Data Contributor:         /roleDefinitions/ba92f5b4-2d11-453d-a403-e96b0029c9fe
+# Storage Blob Data Reader:              /roleDefinitions/2a2b9908-6ea1-4ae2-8e65-a410df84e7d1
+# Storage Queue Data Contributor:        /roleDefinitions/974c5e8b-45b9-4653-ba55-5f855dd0fb88
+# CosmosDB Account Reader:               /roleDefinitions/fbdf93bf-df7d-467e-a4d2-9458aa1360c8
+# Managed Identity Operator:             /roleDefinitions/f1a07417-d97a-45cb-824c-7a7467783830
+# Virtual Machine Contributor:           /roleDefinitions/9980e02c-c2be-4d73-94e8-173b1dc7cf3c
+# Application Insights Component Contributor: /roleDefinitions/ae349356-3566-4f1d-a94d-8d9d05a19c43

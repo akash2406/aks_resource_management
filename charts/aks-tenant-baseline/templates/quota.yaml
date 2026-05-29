@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: {{ .Release.Namespace }}-compute-quota
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/managed-by: helm
+    tenant.platform/name: {{ .Values.tenant.name | quote }}
+spec:
+  hard:
+    # Compute
+    requests.cpu:    {{ .Values.compute.quota.requests.cpu | quote }}
+    requests.memory: {{ .Values.compute.quota.requests.memory | quote }}
+    limits.cpu:      {{ .Values.compute.quota.limits.cpu | quote }}
+    limits.memory:   {{ .Values.compute.quota.limits.memory | quote }}
+    # Object counts — reasonable ceilings to prevent runaway resource creation
+    count/configmaps:             "20"
+    count/secrets:                "30"
+    count/persistentvolumeclaims: "10"
+    count/services:               "20"
+    count/pods:                   "50"
+    count/replicationcontrollers: "0"

@@ -1,0 +1,56 @@
+# ---------------------------------------------------------------------------
+# Tenant identity
+# ---------------------------------------------------------------------------
+tenant:
+  name: ""           # Required: DNS-safe identifier (e.g. "finance-api-prod")
+  costCenter: ""     # Required: billing tag (e.g. "FIN-001")
+
+# ---------------------------------------------------------------------------
+# Isolation tier
+# soft-multitenancy  : labels + quotas only, no network fences
+# network-isolation  : labels + quotas + strict NetworkPolicies
+# dedicated-nodepool : labels + quotas + NetworkPolicies + node selector/taint
+# ---------------------------------------------------------------------------
+isolation:
+  level: soft-multitenancy
+
+# ---------------------------------------------------------------------------
+# Compute
+# ---------------------------------------------------------------------------
+compute:
+  quota:
+    requests:
+      cpu: "4"
+      memory: "8Gi"
+    limits:
+      cpu: "8"
+      memory: "16Gi"
+
+  defaultLimits:
+    default:          # injected when a container omits limits
+      cpu: "500m"
+      memory: "512Mi"
+    defaultRequest:   # injected when a container omits requests
+      cpu: "100m"
+      memory: "128Mi"
+    max:              # hard ceiling per container
+      cpu: "2"
+      memory: "4Gi"
+
+# ---------------------------------------------------------------------------
+# Security — Entra ID (AAD) group Object IDs for RBAC
+# Leave empty ("") to skip RoleBinding creation for that role.
+# ---------------------------------------------------------------------------
+security:
+  entraAdminGroupId: ""
+  entraReadGroupId: ""
+
+# ---------------------------------------------------------------------------
+# Network
+# strictIsolation: true → renders default-deny + allowlist NetworkPolicies
+# allowedIngressNamespaces: list of namespace names whose pods may send
+#   ingress traffic into this tenant namespace (e.g. ingress-nginx, monitoring)
+# ---------------------------------------------------------------------------
+network:
+  strictIsolation: false
+  allowedIngressNamespaces: []

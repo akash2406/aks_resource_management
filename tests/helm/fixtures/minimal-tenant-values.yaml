@@ -1,0 +1,34 @@
+# Minimal fixture — only required fields; no RBAC, no network isolation
+tenant:
+  name: minimal-tenant
+  costCenter: "MIN-001"
+
+isolation:
+  level: soft-multitenancy
+
+compute:
+  quota:
+    requests:
+      cpu: "2"
+      memory: "4Gi"
+    limits:
+      cpu: "4"
+      memory: "8Gi"
+  defaultLimits:
+    default:
+      cpu: "250m"
+      memory: "256Mi"
+    defaultRequest:
+      cpu: "50m"
+      memory: "64Mi"
+    max:
+      cpu: "1"
+      memory: "2Gi"
+
+security:
+  entraAdminGroupId: ""
+  entraReadGroupId: ""
+
+network:
+  strictIsolation: false
+  allowedIngressNamespaces: []

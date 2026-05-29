@@ -1,0 +1,211 @@
+suite: NetworkPolicy template
+templates:
+  - networkpolicy.yaml
+
+tests:
+  # ------------------------------------------------------------------
+  # strictIsolation: false → nothing rendered
+  # ------------------------------------------------------------------
+  - it: renders no documents when strictIsolation is false
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      network.strictIsolation: false
+      network.allowedIngressNamespaces: []
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  # ------------------------------------------------------------------
+  # strictIsolation: true, no extra namespaces → 3 base policies
+  # ------------------------------------------------------------------
+  - it: renders 3 documents with strictIsolation and no extra namespaces
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      network.strictIsolation: true
+      network.allowedIngressNamespaces: []
+    asserts:
+      - hasDocuments:
+          count: 3
+
+  # Policy 1 — default-deny-all
+  - it: first policy is default-deny-all with Ingress and Egress types
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      network.strictIsolation: true
+      network.allowedIngressNamespaces: []
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: metadata.name
+          value: default-deny-all
+      - contains:
+          path: spec.policyTypes
+          content: Ingress
+      - contains:
+          path: spec.policyTypes
+          content: Egress
+      - equal:
+          path: spec.podSelector
+          value: {}
+
+  # Policy 2 — allow-dns-egress
+  - it: second policy allows DNS egress on port 53 UDP and TCP
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      network.strictIsolation: true
+      network.allowedIngressNamespaces: []
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: metadata.name
+          value: allow-dns-egress
+      - equal:
+          path: spec.egress[0].ports[0].port
+          value: 53
+      - equal:
+          path: spec.egress[0].ports[0].protocol
+          value: UDP
+      - equal:
+          path: spec.egress[0].ports[1].port
+          value: 53
+      - equal:
+          path: spec.egress[0].ports[1].protocol
+          value: TCP
+
+  - it: DNS egress targets kube-system namespace
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      network.strictIsolation: true
+      network.allowedIngressNamespaces: []
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: spec.egress[0].to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: kube-system
+
+  # Policy 3 — allow-same-namespace
+  - it: third policy allows intra-namespace ingress
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      network.strictIsolation: true
+      network.allowedIngressNamespaces: []
+    documentIndex: 2
+    asserts:
+      - equal:
+          path: metadata.name
+          value: allow-same-namespace-ingress
+      - contains:
+          path: spec.policyTypes
+          content: Ingress
+      - equal:
+          path: spec.ingress[0].from[0].podSelector
+          value: {}
+
+  # ------------------------------------------------------------------
+  # allowedIngressNamespaces expansion (3 base + N extra)
+  # ------------------------------------------------------------------
+  - it: renders 5 documents with 2 allowed ingress namespaces
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      network.strictIsolation: true
+      network.allowedIngressNamespaces:
+        - ingress-nginx
+        - monitoring
+    asserts:
+      - hasDocuments:
+          count: 5
+
+  - it: 4th policy name reflects first allowed ingress namespace
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      network.strictIsolation: true
+      network.allowedIngressNamespaces:
+        - ingress-nginx
+        - monitoring
+    documentIndex: 3
+    asserts:
+      - equal:
+          path: metadata.name
+          value: allow-ingress-from-ingress-nginx
+
+  - it: 4th policy namespaceSelector targets ingress-nginx
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      network.strictIsolation: true
+      network.allowedIngressNamespaces:
+        - ingress-nginx
+        - monitoring
+    documentIndex: 3
+    asserts:
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: ingress-nginx
+
+  - it: 5th policy name reflects second allowed ingress namespace
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      network.strictIsolation: true
+      network.allowedIngressNamespaces:
+        - ingress-nginx
+        - monitoring
+    documentIndex: 4
+    asserts:
+      - equal:
+          path: metadata.name
+          value: allow-ingress-from-monitoring
+
+  - it: renders 6 documents with 3 allowed ingress namespaces
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      network.strictIsolation: true
+      network.allowedIngressNamespaces:
+        - ingress-nginx
+        - monitoring
+        - observability
+    asserts:
+      - hasDocuments:
+          count: 6
+
+  # ------------------------------------------------------------------
+  # Namespace correctness on extra policies
+  # ------------------------------------------------------------------
+  - it: all policies carry the correct namespace
+    set:
+      tenant.name: test-tenant
+      tenant.costCenter: "TEST-001"
+      network.strictIsolation: true
+      network.allowedIngressNamespaces:
+        - ingress-nginx
+    release:
+      namespace: test-tenant
+    documentIndex: 3
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: test-tenant
+
+  # ------------------------------------------------------------------
+  # Labels
+  # ------------------------------------------------------------------
+  - it: default-deny-all carries tenant label
+    set:
+      tenant.name: finance-api-prod
+      tenant.costCenter: "FIN-001"
+      network.strictIsolation: true
+      network.allowedIngressNamespaces: []
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: metadata.labels["tenant.platform/name"]
+          value: finance-api-prod

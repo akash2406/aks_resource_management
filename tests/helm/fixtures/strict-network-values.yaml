@@ -1,0 +1,37 @@
+# Strict network fixture — isolation on, multiple allowed namespaces, no RBAC
+tenant:
+  name: strict-net-tenant
+  costCenter: "NET-001"
+
+isolation:
+  level: network-isolation
+
+compute:
+  quota:
+    requests:
+      cpu: "2"
+      memory: "4Gi"
+    limits:
+      cpu: "4"
+      memory: "8Gi"
+  defaultLimits:
+    default:
+      cpu: "250m"
+      memory: "256Mi"
+    defaultRequest:
+      cpu: "50m"
+      memory: "64Mi"
+    max:
+      cpu: "1"
+      memory: "2Gi"
+
+security:
+  entraAdminGroupId: ""
+  entraReadGroupId: ""
+
+network:
+  strictIsolation: true
+  allowedIngressNamespaces:
+    - ingress-nginx
+    - monitoring
+    - observability

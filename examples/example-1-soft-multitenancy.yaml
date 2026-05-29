@@ -1,0 +1,59 @@
+# Single Tenant - Soft Multitenancy Example
+# Use Case: Development team environment
+# Isolation: Low (namespace + quotas only, no network policies)
+
+tenant:
+  name: dev-team-apps
+  costCenter: "ENG-001"
+  labels:
+    environment: dev
+    team: engineering
+    tier: development
+
+isolation:
+  level: soft-multitenancy
+
+compute:
+  quota:
+    requests:
+      cpu: "4"
+      memory: "8Gi"
+    limits:
+      cpu: "8"
+      memory: "16Gi"
+  defaultLimits:
+    default:
+      cpu: "250m"
+      memory: "256Mi"
+    defaultRequest:
+      cpu: "50m"
+      memory: "64Mi"
+    max:
+      cpu: "1"
+      memory: "2Gi"
+
+security:
+  entraAdminGroupId: ""  # No RBAC enforcement in dev
+  entraReadGroupId: ""
+
+serviceAccount:
+  enabled: false
+  name: ""
+  automountServiceAccountToken: false
+
+namespace:
+  labels:
+    tier: dev
+    managed-by: helm
+  annotations:
+    description: "Development team applications - soft isolation"
+
+network:
+  strictIsolation: false  # No network policies
+  allowedIngressNamespaces: []
+
+rbac:
+  enableAdminBinding: false
+  enableReadBinding: false
+  adminRole: admin
+  readRole: view

@@ -1,0 +1,36 @@
+# Full fixture — all optional fields populated
+tenant:
+  name: test-tenant
+  costCenter: "TEST-001"
+
+isolation:
+  level: network-isolation
+
+compute:
+  quota:
+    requests:
+      cpu: "4"
+      memory: "8Gi"
+    limits:
+      cpu: "8"
+      memory: "16Gi"
+  defaultLimits:
+    default:
+      cpu: "500m"
+      memory: "512Mi"
+    defaultRequest:
+      cpu: "100m"
+      memory: "128Mi"
+    max:
+      cpu: "2"
+      memory: "4Gi"
+
+security:
+  entraAdminGroupId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+  entraReadGroupId: "11111111-2222-3333-4444-555555555555"
+
+network:
+  strictIsolation: true
+  allowedIngressNamespaces:
+    - ingress-nginx
+    - monitoring

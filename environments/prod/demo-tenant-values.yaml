@@ -1,0 +1,78 @@
+# ---------------------------------------------------------------------------
+# Tenant: finance-api-prod
+# Isolation tier: network-isolation (strict NetworkPolicies + quotas)
+# ---------------------------------------------------------------------------
+
+tenant:
+  name: finance-api-prod
+  costCenter: "FIN-001"
+  # Optional metadata tags for tenant grouping and ownership
+  labels:
+    environment: prod
+    team: finance
+
+# Supported isolation tiers:
+#   soft-multitenancy  : labels + quotas only, no network fences
+#   network-isolation  : labels + quotas + strict NetworkPolicies
+#   dedicated-nodepool : labels + quotas + NetworkPolicies + node selector/taint
+isolation:
+  level: network-isolation
+
+# Compute quota and limit range settings for the tenant namespace.
+compute:
+  quota:
+    requests:
+      cpu: "8"
+      memory: "16Gi"
+    limits:
+      cpu: "16"
+      memory: "32Gi"
+  defaultLimits:
+    default:
+      cpu: "1"
+      memory: "1Gi"
+    defaultRequest:
+      cpu: "250m"
+      memory: "256Mi"
+    max:
+      cpu: "4"
+      memory: "8Gi"
+
+# RBAC and Entra ID group mapping.
+security:
+  # Replace with real Entra ID Object IDs before production use.
+  entraAdminGroupId: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+  entraReadGroupId: "b2c3d4e5-f6a7-8901-bcde-f12345678901"
+
+# Optional service account creation settings.
+# The chart creates a Kubernetes service account with workload identity binding.
+serviceAccount:
+  enabled: true
+  name: finance-api-service-account
+  automountServiceAccountToken: true
+  annotations:
+    # Azure Workload Identity client ID (from Terraform output)
+    # Enables pod to authenticate to Azure services without credentials
+    azure.workload.identity/client-id: "00000000-0000-0000-0000-000000000000"
+    # Replace above with actual client ID from:
+    # terraform output tenant_umis | jq '.["finance-api-prod"].client_id'
+
+# Namespace creation is handled by the chart using the Helm release namespace.
+# You can preserve extra namespace metadata here for future template updates.
+namespace:
+  labels:
+    tenant.platform/managed-by: helm
+    tenant.platform/project: finance-api
+  annotations: {}
+
+network:
+  strictIsolation: true
+  allowedIngressNamespaces:
+    - ingress-nginx   # external ingress controller
+    - monitoring      # Prometheus scrape access
+
+rbac:
+  enableAdminBinding: true
+  enableReadBinding: true
+  adminRole: admin
+  readRole: view

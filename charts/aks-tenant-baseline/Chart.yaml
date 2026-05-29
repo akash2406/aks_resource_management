@@ -1,0 +1,21 @@
+apiVersion: v2
+name: aks-tenant-baseline
+description: >
+  Enforces namespace isolation, RBAC, resource quotas, and Cilium/zero-trust
+  network policies for a single AKS tenant. Deployed via Azure DevOps push model.
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - aks
+  - tenant
+  - namespace
+  - rbac
+  - network-policy
+  - cilium
+home: https://github.com/your-org/aks-tenant-platform
+maintainers:
+  - name: Platform Engineering
+    email: platform@your-org.com
+annotations:
+  category: Infrastructure

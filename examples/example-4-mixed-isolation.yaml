@@ -1,0 +1,226 @@
+# Multiple Tenants - Mixed Isolation Levels Example
+# Use Case: Progressive isolation from dev → staging → production
+# Scenario: Sandbox, Staging, and Production environments
+
+# ============================================================================
+# TENANT 1: Sandbox (Soft Multitenancy - Development/Experimentation)
+# File: environments/prod/sandbox/tenant-values.yaml
+# ============================================================================
+
+tenant:
+  name: sandbox
+  costCenter: "DEV-SANDBOX"
+  labels:
+    environment: sandbox
+    tier: non-prod
+    workload-type: experimental
+
+isolation:
+  level: soft-multitenancy
+
+compute:
+  quota:
+    requests:
+      cpu: "2"
+      memory: "4Gi"
+    limits:
+      cpu: "4"
+      memory: "8Gi"
+  defaultLimits:
+    default:
+      cpu: "200m"
+      memory: "256Mi"
+    defaultRequest:
+      cpu: "50m"
+      memory: "64Mi"
+    max:
+      cpu: "1"
+      memory: "2Gi"
+
+security:
+  entraAdminGroupId: ""
+  entraReadGroupId: ""
+
+namespace:
+  labels:
+    tier: non-prod
+  annotations:
+    description: "Sandbox for development and experimentation"
+
+network:
+  strictIsolation: false
+  allowedIngressNamespaces: []
+
+rbac:
+  enableAdminBinding: false
+  enableReadBinding: false
+
+---
+# ============================================================================
+# TENANT 2: Staging (Network Isolation - Pre-production)
+# File: environments/prod/staging/tenant-values.yaml
+# ============================================================================
+
+tenant:
+  name: staging
+  costCenter: "STAGE-001"
+  labels:
+    environment: staging
+    tier: pre-prod
+    workload-type: testing
+
+isolation:
+  level: network-isolation
+
+compute:
+  quota:
+    requests:
+      cpu: "6"
+      memory: "12Gi"
+    limits:
+      cpu: "12"
+      memory: "24Gi"
+  defaultLimits:
+    default:
+      cpu: "500m"
+      memory: "512Mi"
+    defaultRequest:
+      cpu: "100m"
+      memory: "128Mi"
+    max:
+      cpu: "2"
+      memory: "4Gi"
+
+security:
+  entraAdminGroupId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+  entraReadGroupId: "bbbbbbbb-cccc-dddd-eeee-ffffffffffff"
+
+namespace:
+  labels:
+    tier: pre-prod
+  annotations:
+    description: "Staging environment - pre-production testing"
+
+network:
+  strictIsolation: true
+  allowedIngressNamespaces:
+    - ingress-nginx
+    - monitoring
+
+rbac:
+  enableAdminBinding: true
+  enableReadBinding: true
+
+---
+# ============================================================================
+# TENANT 3: Production (Network Isolation + Max Resources)
+# File: environments/prod/production/tenant-values.yaml
+# ============================================================================
+
+tenant:
+  name: production
+  costCenter: "PROD-001"
+  labels:
+    environment: production
+    tier: prod
+    workload-type: critical
+    data-classification: sensitive
+
+isolation:
+  level: network-isolation
+
+compute:
+  quota:
+    requests:
+      cpu: "16"
+      memory: "32Gi"
+    limits:
+      cpu: "32"
+      memory: "64Gi"
+  defaultLimits:
+    default:
+      cpu: "1"
+      memory: "1Gi"
+    defaultRequest:
+      cpu: "250m"
+      memory: "256Mi"
+    max:
+      cpu: "4"
+      memory: "8Gi"
+
+security:
+  entraAdminGroupId: "cccccccc-dddd-eeee-ffff-000000000000"
+  entraReadGroupId: "dddddddd-eeee-ffff-0000-111111111111"
+
+serviceAccount:
+  enabled: true
+  name: production-sa
+  automountServiceAccountToken: false
+  annotations:
+    azure.workload.identity/client-id: "00000000-0000-0000-0000-000000000000"
+
+namespace:
+  labels:
+    tier: prod
+    data-classification: sensitive
+  annotations:
+    description: "Production environment - critical workloads"
+    owner: "platform-team"
+    sla: "99.9%"
+
+network:
+  strictIsolation: true
+  allowedIngressNamespaces:
+    - ingress-nginx
+    - monitoring
+    - logging
+    - observability
+    - security
+
+rbac:
+  enableAdminBinding: true
+  enableReadBinding: true
+
+---
+# ============================================================================
+# DEPLOYMENT PROGRESSION
+# ============================================================================
+#
+# All three tenants can be deployed from the pipeline automatically:
+#
+# 1. Commit to main:
+#    git push origin main
+#
+# 2. Pipeline triggers and discovers all *-values.yaml files:
+#    - environments/prod/sandbox/tenant-values.yaml
+#    - environments/prod/staging/tenant-values.yaml
+#    - environments/prod/production/tenant-values.yaml
+#
+# 3. Validates Entra ID groups (staging & production only)
+#
+# 4. Deploys each tenant in order:
+#    helm upgrade --install sandbox ...
+#    helm upgrade --install staging ...
+#    helm upgrade --install production ...
+#
+# ============================================================================
+# VERIFICATION COMMANDS
+# ============================================================================
+#
+# List all tenant namespaces:
+# kubectl get namespaces -L tier
+#
+# Compare isolation levels:
+# kubectl get networkpolicies -n sandbox
+# kubectl get networkpolicies -n staging
+# kubectl get networkpolicies -n production
+#
+# Check resource quotas:
+# kubectl get resourcequota -n production -o wide
+# kubectl describe resourcequota -n production production-compute-quota
+#
+# View RBAC bindings:
+# kubectl get rolebindings -n staging
+# kubectl describe rolebinding staging-admin-binding -n staging
+#
+# ============================================================================
